@@ -115,6 +115,12 @@ class DebugTelemetryReceiver : BroadcastReceiver() {
                 )
             }
 
+            ACTION_STRAP_BATTERY -> {
+                val percent = intent.getIntExtra(EXTRA_PERCENT, -1).takeIf { it in 0..100 }
+                com.pelonot.di.ServiceLocator.sensorRepository.setDebugStrapBatteryPercent(percent)
+                Log.i(TAG, "Debug strap battery set to ${percent ?: "cleared"}")
+            }
+
             else -> {
                 SimulatedSensorSource.coastFor(seconds)
                 Log.i(TAG, "Simulated rider stops pedalling for ${seconds}s")
@@ -135,5 +141,7 @@ class DebugTelemetryReceiver : BroadcastReceiver() {
         const val EXTRA_ON = "on"
         const val ACTION_REGISTER = "com.pelonot.debug.REGISTER"
         const val EXTRA_ONLY = "only"
+        const val ACTION_STRAP_BATTERY = "com.pelonot.debug.STRAP_BATTERY"
+        const val EXTRA_PERCENT = "percent"
     }
 }

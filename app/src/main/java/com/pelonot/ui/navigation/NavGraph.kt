@@ -40,6 +40,7 @@ import com.pelonot.ui.screen.MainDashboardScreen
 import com.pelonot.ui.screen.PostRideSummaryScreen
 import com.pelonot.ui.screen.PreRideIntentPrompt
 import com.pelonot.di.ServiceLocator
+import com.pelonot.domain.cloud.OnlineSyncNotice
 import com.pelonot.domain.identity.Avatar
 import com.pelonot.domain.model.NewProfile
 import com.pelonot.ui.screen.ProfileAccountOfferStep
@@ -299,15 +300,14 @@ fun PelonotNavGraph(
 
         composable(Destination.Dashboard.route) {
             val selected = uiState.selectedProfile
-            // 15.8.4: the two moments this app already knows a rider is
-            // thinking about identity are creating a profile and selecting
-            // one that has ridden offline — this is the second. Never for a
-            // profile that already has an account, never once dismissed, and
-            // never on a build with no cloud (15.8.7, same gate as the offer
-            // at profile creation).
-            val showAccountOffer = cloudConfigured && selected != null &&
-                selected.authUserId == null && !selected.accountOfferDismissed &&
-                uiState.dashboardStats.hasRidden
+            val onlineSyncNotice = OnlineSyncNotice.resolve(
+                cloudConfigured = cloudConfigured,
+                hasProfile = selected != null,
+                dismissed = selected?.accountOfferDismissed == true,
+                authUserId = selected?.authUserId,
+                cloudSyncEnabled = uiState.settings.cloudSyncEnabled,
+                accountState = uiState.accountState
+            )
 
             MainDashboardScreen(
                 userName = uiState.selectedProfile?.name ?: "Guest",
@@ -329,9 +329,17 @@ fun PelonotNavGraph(
                 youId = uiState.selectedProfile?.localUserId,
                 backupReminder = uiState.backupReminder,
                 onDismissBackupReminder = onDismissBackupReminder,
-                showAccountOffer = showAccountOffer,
-                onAccountOffer = { navController.navigate(Destination.Account.normal()) },
-                onDismissAccountOffer = onDismissAccountOffer,
+                onlineSyncNotice = onlineSyncNotice,
+                onOnlineSyncAction = { notice ->
+                    when (notice) {
+                        OnlineSyncNotice.NoAccount,
+                        OnlineSyncNotice.SignedOutHere ->
+                            navController.navigate(Destination.Account.normal())
+                        OnlineSyncNotice.SyncDisabled ->
+                            navController.navigate(Destination.Settings.route)
+                    }
+                },
+                onDismissOnlineSyncNotice = onDismissAccountOffer,
                 onJustRide = { showGoalPrompt = true },
                 onBeginClass = { navController.navigate(Destination.ClassLibrary.route) },
 

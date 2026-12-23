@@ -34,7 +34,7 @@ restore tests pass; a signed-in new-device screen check remains.
 
 | Measured | |
 |---|---|
-| JVM tests | **1018**, 0 failures |
+| JVM tests | **1027**, 0 failures |
 | Plan boxes ticked | **769 of 990** — 77% |
 
 *Counted as `grep -cE '^[[:space:]]*- \[x\]' PLAN.md plan/*.md`, indented

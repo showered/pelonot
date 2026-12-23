@@ -111,6 +111,8 @@ class SensorRepository(
 
     val strapBatteryPercent: StateFlow<Int?> get() = bleHeartRateManager.batteryPercent
 
+    fun setDebugStrapBatteryPercent(percent: Int?) = bleHeartRateManager.setDebugBatteryPercent(percent)
+
     val heartRateStatus: StateFlow<HeartRateStatus> get() = bleHeartRateManager.status
     val discoveredHeartRateDevices: StateFlow<List<HeartRateDevice>>
         get() = bleHeartRateManager.discoveredDevices

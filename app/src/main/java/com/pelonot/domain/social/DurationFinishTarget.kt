@@ -1,5 +1,7 @@
 package com.pelonot.domain.social
 
+import com.pelonot.domain.identity.Avatar
+import com.pelonot.domain.model.LiveLeaderboard
 import kotlin.math.max
 
 /** A real rider's best finished class ride at the current class's authored length. */
@@ -56,6 +58,71 @@ object DurationFinishTargets {
         return listOfNotNull(own, other).map { target ->
             FinishChase(target, target.bestKj - currentKj,
                 (durationSec - elapsedSec).coerceAtLeast(0), durationSec)
+        }
+    }
+
+    /**
+     * Converts duration bests (e.g. cloud friends or local riders whose best at
+     * this length was on another class) into paced leaderboard ghosts so every
+     * row on the board speaks the same "as it stands" kJ number and visual
+     * language. Riders already present in [existing] are skipped.
+     */
+    fun toPacedGhosts(
+        targets: List<DurationFinishTarget>,
+        durationSec: Int,
+        existing: List<LiveLeaderboard.Ghost>
+    ): List<LiveLeaderboard.Ghost> {
+        if (durationSec <= 0) return emptyList()
+        val hasOwnBest = existing.any { it.kind == GhostKind.YourBest }
+        val existingUserIds = existing
+            .mapNotNull { it.identity?.localUserId?.takeIf { id -> id > 0 } }
+            .toSet()
+        val existingNames = existing
+            .filter { it.kind.isPerson }
+            .map { (it.identity?.name ?: it.name).lowercase() }
+            .toSet()
+
+        return buildList {
+            for (target in targets) {
+                if (target.bestKj <= 0.0) continue
+                val trace = GhostRider.paceTrace(target.bestKj, durationSec)
+                if (trace.isEmpty) continue
+
+                if (target.isYou) {
+                    if (hasOwnBest) continue
+                    add(
+                        LiveLeaderboard.Ghost(
+                            name = "${durationSec / 60}m best",
+                            trace = trace,
+                            kind = GhostKind.YourBest
+                        )
+                    )
+                } else {
+                    val name = target.name.ifBlank { "Rider" }
+                    val alreadyOnBoard =
+                        (target.localUserId != null && target.localUserId in existingUserIds) ||
+                            name.lowercase() in existingNames
+                    if (alreadyOnBoard) continue
+                    val avatarSeed = target.localUserId
+                        ?: target.accountId?.hashCode()
+                        ?: name.hashCode()
+                    add(
+                        LiveLeaderboard.Ghost(
+                            name = name,
+                            trace = trace,
+                            kind = GhostKind.Human,
+                            identity = RaceIdentity(
+                                localUserId = target.localUserId ?: 0,
+                                name = name,
+                                avatar = Avatar.defaultFor(avatarSeed),
+                                level = null,
+                                ftpWatts = null
+                            ),
+                            subtitle = "${durationSec / 60}M BEST"
+                        )
+                    )
+                }
+            }
         }
     }
 }

@@ -724,45 +724,9 @@ class WorkoutService : Service() {
             }
         }
 
-        // 24.3.18 — the generated targets, and this is why the board no longer
-        // gives up when nobody has ridden the class. With 72 classes and a
-        // four-person household, "nobody has ridden this one" is the ordinary
-        // case, and *the plan* is a real target on a first attempt.
-        val generated = runCatching { generatedGhosts(classId, youId, RaceDebug.raceProvenance, ghosts) }
-            .onFailure { Log.w(TAG, "Could not generate ghosts for $classId", it) }
-            .getOrDefault(emptyList())
-
-        val field = ghosts + generated
-        if (field.isEmpty()) {
-            Log.i(TAG, "Nothing to race on $classId; no leaderboard")
-        }
-
-        val built = LiveLeaderboard(
-            ghosts = field,
-            you = youIdentity(youId),
-            // The ladder's floor is the best thing already on the board, so
-            // the first rung is above the field rather than above nothing.
-            pacer = field.maxOfOrNull { it.trace.finalSecond }
-                ?.takeIf { it > 0 }
-                ?.let { duration ->
-                    LiveLeaderboard.Pacer(
-                        durationSec = duration,
-                        floor = field.maxOfOrNull { it.trace.finalValue } ?: 0.0
-                    )
-                }
-        )
-
-        // 24.3.7a, the other ordering. This runs asynchronously, so the first
-        // modelled sample can arrive before the board does — in which case the
-        // gate has already fired against a board that did not exist yet, and
-        // narrowing it there narrowed nothing. Read the flag on arrival rather
-        // than trusting the sample to come round again.
-        raceBoard = (if (raceDiscredited) built.generatedOnly() else built)
-            .takeUnless { it.isEmpty }
-
-        // A past trace says who was ahead at this second, not whether today's
-        // finish will beat their lifetime total. Read real final totals as a
-        // separate target; the cloud may join later without holding the ride.
+        // Duration bests (friends on other bikes, or local riders whose best of
+        // this length was on another class) join the same leaderboard as paced
+        // ghosts so every row shows an "as it stands" kJ number.
         finishDurationSec = durationSec
         val localTargets = runCatching {
             workoutRepository.durationFinishTargets(
@@ -771,6 +735,50 @@ class WorkoutService : Service() {
         }.onFailure { Log.w(TAG, "Could not read duration bests for $classId", it) }
             .getOrDefault(emptyList())
         finishTargets = if (raceDiscredited) emptyList() else localTargets
+
+        val you = youIdentity(youId)
+        val localPaced = if (raceDiscredited) emptyList() else {
+            DurationFinishTargets.toPacedGhosts(localTargets, durationSec, ghosts)
+        }
+        val initialRidden = ghosts + localPaced
+
+        // 24.3.18 — the generated targets, and this is why the board no longer
+        // gives up when nobody has ridden the class. With 72 classes and a
+        // four-person household, "nobody has ridden this one" is the ordinary
+        // case, and *the plan* is a real target on a first attempt.
+        val generated = runCatching {
+            generatedGhosts(classId, youId, RaceDebug.raceProvenance, initialRidden)
+        }
+            .onFailure { Log.w(TAG, "Could not generate ghosts for $classId", it) }
+            .getOrDefault(emptyList())
+
+        fun buildBoard(field: List<LiveLeaderboard.Ghost>): LiveLeaderboard? {
+            val built = LiveLeaderboard(
+                ghosts = field,
+                you = you,
+                // The ladder's floor is the best thing already on the board, so
+                // the first rung is above the field rather than above nothing.
+                pacer = field.maxOfOrNull { it.trace.finalSecond }
+                    ?.takeIf { it > 0 }
+                    ?.let { duration ->
+                        LiveLeaderboard.Pacer(
+                            durationSec = duration,
+                            floor = field.maxOfOrNull { it.trace.finalValue } ?: 0.0
+                        )
+                    }
+            )
+            // 24.3.7a: read `raceDiscredited` on arrival rather than trusting
+            // the sample to come round again.
+            return (if (raceDiscredited) built.generatedOnly() else built)
+                .takeUnless { it.isEmpty }
+        }
+
+        val field = initialRidden + generated
+        if (field.isEmpty()) {
+            Log.i(TAG, "Nothing to race on $classId; no leaderboard")
+        }
+        raceBoard = buildBoard(field)
+
         if (durationSec > 0 && youId != null) {
             serviceScope.launch {
                 val outcome = ServiceLocator.syncRepository.durationFinishTargets(
@@ -789,7 +797,12 @@ class WorkoutService : Service() {
                             classBestKj = row.classBestKj
                         )
                     }
-                    finishTargets = DurationFinishTargets.merge(localTargets, remote)
+                    val mergedTargets = DurationFinishTargets.merge(localTargets, remote)
+                    finishTargets = mergedTargets
+                    val mergedPaced = DurationFinishTargets.toPacedGhosts(
+                        mergedTargets, durationSec, ghosts
+                    )
+                    raceBoard = buildBoard(ghosts + mergedPaced + generated)
                 }
             }
         }

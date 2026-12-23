@@ -1756,19 +1756,7 @@ private fun HudCollapsedVertical(
 /** An attributed reading, kept beside BPM in every overlay density and dock. */
 @Composable
 private fun OverlayStrapBattery(percent: Int) {
-    val low = StrapBattery.isLow(percent)
-    Text(
-        text = if (low) "STRAP $percent% · LOW" else "STRAP $percent%",
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = if (low) FontWeight.Bold else FontWeight.Normal,
-        color = if (low) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-        maxLines = 2,
-        modifier = Modifier.semantics {
-            contentDescription = StrapBattery.label(percent)
-            liveRegion = LiveRegionMode.Polite
-        }
-    )
+    com.pelonot.ui.components.StrapBatteryLabel(percent = percent, compact = true)
 }
 
 /**

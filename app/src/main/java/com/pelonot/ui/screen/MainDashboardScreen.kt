@@ -61,7 +61,9 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Save
+import com.pelonot.domain.cloud.OnlineSyncNotice
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -141,13 +143,13 @@ fun MainDashboardScreen(
     /** How much riding a backup would protect (23.3.1). Draws nothing until it is due. */
     backupReminder: BackupReminder = BackupReminder.None,
     /**
-     * The offer to back this profile up by account, on selecting one that has
-     * ridden offline (15.8.4). Takes priority over [backupReminder] when both
-     * would otherwise show — one nag about the same risk, not two.
+     * Shown when this profile's rides are not syncing online (no account,
+     * sync turned off, or signed out on this tablet). Dismissable per profile.
+     * Takes priority over [backupReminder] when both would otherwise show.
      */
-    showAccountOffer: Boolean = false,
-    onAccountOffer: () -> Unit = {},
-    onDismissAccountOffer: () -> Unit = {},
+    onlineSyncNotice: OnlineSyncNotice? = null,
+    onOnlineSyncAction: (OnlineSyncNotice) -> Unit = {},
+    onDismissOnlineSyncNotice: () -> Unit = {},
     onJustRide: () -> Unit,
     onBeginClass: () -> Unit,
     /**
@@ -285,11 +287,12 @@ fun MainDashboardScreen(
                 // cap arrived at by accident and 100 dp narrower than the token
                 // says; at that width the sentence wrapped to three lines with
                 // 633 dp of nothing beside it.
-                if (showAccountOffer) {
-                    Spacer(modifier = Modifier.height(MaterialTheme.spacing.large))
-                    AccountOfferCard(
-                        onLink = onAccountOffer,
-                        onDismiss = onDismissAccountOffer,
+                if (onlineSyncNotice != null) {
+                    Spacer(modifier = Modifier.height(MaterialTheme.spacing.medium))
+                    OnlineSyncNoticeBanner(
+                        notice = onlineSyncNotice,
+                        onAction = { onOnlineSyncAction(onlineSyncNotice) },
+                        onDismiss = onDismissOnlineSyncNotice,
                         modifier = Modifier.loneCard()
                     )
                 } else if (backupReminder.isDue) {
@@ -786,57 +789,50 @@ private fun BackupReminderCard(
 }
 
 /**
- * *"Back this up?"* for a profile that has been riding offline (PLAN 15.8.4).
- *
- * The second of the two moments this app offers an account — the first is
- * profile creation itself (15.8.1) — and the only one on the dashboard,
- * because that is where selecting a profile lands. **Never a modal**: a rider
- * choosing a profile is on their way to a ride, and 11.6.14 is the standing
- * lesson about what a dialog in front of that costs.
+ * Quiet, dismissible notice on the dashboard whenever a profile's rides are
+ * not syncing online (no account, sync switched off, or signed out on this
+ * tablet). Compact so it stays unobtrusive while remaining impossible to miss.
  */
 @Composable
-private fun AccountOfferCard(
-    onLink: () -> Unit,
+private fun OnlineSyncNoticeBanner(
+    notice: OnlineSyncNotice,
+    onAction: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = MaterialTheme.elevationTokens.level1
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(MaterialTheme.spacing.large),
+                .padding(
+                    horizontal = MaterialTheme.spacing.large,
+                    vertical = MaterialTheme.spacing.small
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Outlined.Save,
+                imageVector = Icons.Outlined.CloudOff,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(20.dp)
             )
-            Spacer(modifier = Modifier.width(MaterialTheme.spacing.large))
+            Spacer(modifier = Modifier.width(MaterialTheme.spacing.medium))
             Text(
-                // 15.8.6: the cost, in the same breath as the offer.
-                text = "This profile's rides are only on this tablet. An account " +
-                    "keeps a copy safe — everything keeps working without one.",
-                style = MaterialTheme.typography.bodyMedium,
+                text = notice.message,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
             )
-            Spacer(modifier = Modifier.width(MaterialTheme.spacing.medium))
-            // Equal weight, same as BackupReminderCard's pair — "not now" is
-            // not a smaller answer than "back up".
-            TextButton(onClick = onDismiss) { Text("Not now") }
-            TextButton(onClick = onLink) { Text("Back this up") }
+            Spacer(modifier = Modifier.width(MaterialTheme.spacing.small))
+            TextButton(onClick = onDismiss) { Text("Don't show me again") }
+            TextButton(onClick = onAction) { Text(notice.actionLabel) }
         }
     }
 }

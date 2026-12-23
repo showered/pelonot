@@ -50,7 +50,8 @@ data class RaceIdentity(
      */
     val name: String,
     val avatar: Avatar,
-    val level: RiderLevel,
+    /** Null for cloud-only friends whose level is not held on this tablet. */
+    val level: RiderLevel? = null,
     /**
      * Their functional threshold power, or null when there is nothing honest to
      * draw.

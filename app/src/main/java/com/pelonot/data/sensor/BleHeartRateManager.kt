@@ -95,6 +95,11 @@ class BleHeartRateManager(context: Context) {
     private val _batteryPercent = MutableStateFlow<Int?>(null)
     val batteryPercent: StateFlow<Int?> = _batteryPercent.asStateFlow()
 
+    /** Debug-only lever so the strap battery indicator can be inspected on an emulator. */
+    fun setDebugBatteryPercent(percent: Int?) {
+        _batteryPercent.value = percent?.coerceIn(0, 100)
+    }
+
     /** Address the user picked, so a reconnect targets the same strap. */
     private var preferredAddress: String? = null
 

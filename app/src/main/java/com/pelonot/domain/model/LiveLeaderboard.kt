@@ -66,7 +66,9 @@ data class LiveLeaderboard(
          * Null on every generated target and on the rider's own past rides —
          * see [RaceIdentity] for why those two absences are the same rule.
          */
-        val identity: RaceIdentity? = null
+        val identity: RaceIdentity? = null,
+        /** Short secondary tag for paced friend bests (e.g. "20M BEST"). */
+        val subtitle: String? = null
     )
 
     /**
@@ -208,7 +210,8 @@ data class LiveLeaderboard(
                         isYou = false,
                         finished = at == null,
                         kind = ghost.kind,
-                        identity = ghost.identity
+                        identity = ghost.identity,
+                        subtitle = ghost.subtitle
                     )
                 )
             }
@@ -279,7 +282,8 @@ data class LiveLeaderboard(
                 gapToYou = placing.value - yourValue,
                 kind = placing.kind,
                 identity = placing.identity,
-                milestonePassed = placing.milestonePassed
+                milestonePassed = placing.milestonePassed,
+                subtitle = placing.subtitle
             )
         }
 
@@ -300,7 +304,8 @@ data class LiveLeaderboard(
         val finished: Boolean,
         val kind: GhostKind = GhostKind.Human,
         val identity: RaceIdentity? = null,
-        val milestonePassed: Boolean = false
+        val milestonePassed: Boolean = false,
+        val subtitle: String? = null
     )
 
     companion object {
@@ -445,7 +450,9 @@ data class LiveStanding(
      */
     val identity: RaceIdentity? = null,
     /** A milestone the rider just passed; it is distinct from a finished ride. */
-    val milestonePassed: Boolean = false
+    val milestonePassed: Boolean = false,
+    /** Short secondary tag for paced friend bests (e.g. "20M BEST"). */
+    val subtitle: String? = null
 ) {
     /** Whether this row was generated rather than ridden. */
     val isGhost: Boolean get() = kind.isGhost

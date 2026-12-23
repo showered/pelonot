@@ -1030,20 +1030,13 @@ private fun LiveLeaderboardCard(
     standings: LiveStandings?,
     elapsedSeconds: Int,
     modifier: Modifier = Modifier,
-    finishChases: List<com.pelonot.domain.social.FinishChase> = emptyList(),
     /**
      * The rider's own past ride just overtaken (24.3.18d). Raised by the
      * service, latched to fire once, and null again after six seconds.
      */
     passedOwnRide: LiveStanding? = null
 ) {
-    if (standings == null && finishChases.isEmpty()) return
-    if (standings == null) {
-        Card(modifier = modifier, shape = MaterialTheme.expressiveShapes.large) {
-            FinishChaseRows(finishChases, Modifier.padding(MaterialTheme.spacing.large))
-        }
-        return
-    }
+    if (standings == null) return
 
     Card(
         // 24.3.13's consequence, drawn rather than described: your row moves
@@ -1057,16 +1050,6 @@ private fun LiveLeaderboardCard(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
     ) {
-        // 24.3.18c. The field's height was measured on the tablet: the card
-        // starts below the zone ladder and the buttons below cap it. Every
-        // entry now uses the same row height so passing a person or a target
-        // cannot change the rhythm of the scrolling list.
-        //
-        // The scroll starts on the rider's own row rather than at the top,
-        // because being able to see yourself is the one thing this card is
-        // for. It is a `LazyColumn` for the same reason `NextUpBlock` became
-        // one (11.6.18): the field is bounded at 16 but the rows are cheap and
-        // the list must not measure all of them every tick.
         // A crossed rung belongs in the fixed header below. Leaving it in the
         // scrolling field lets the automatic follow-you scroll hide the very
         // achievement the rider needs to notice.
@@ -1075,14 +1058,13 @@ private fun LiveLeaderboardCard(
         val nextMilestone = visibleField.firstOrNull {
             it.kind == com.pelonot.domain.social.GhostKind.Milestone
         }
+
         val yourIndex = visibleField.indexOfFirst { it.isYou }.coerceAtLeast(0)
         val listState = rememberLazyListState()
-        LaunchedEffect(standings.yourRank, passedOwnRide?.name) {
+        LaunchedEffect(standings.yourRank, passedOwnRide?.name, yourIndex) {
             // Follow only when the rider leaves the visible field. Starting a
             // new scroll on every rank change cancels the previous animation
             // just as rows are changing places and makes some passes lurch.
-            // The event banner makes the list shorter; a partly clipped YOU
-            // row still counts as visible to LazyColumn, so check its bounds.
             val layout = listState.layoutInfo
             val you = layout.visibleItemsInfo.firstOrNull { it.index == yourIndex }
             val fullyVisible = you != null && you.offset >= 0 &&
@@ -1094,35 +1076,8 @@ private fun LiveLeaderboardCard(
             }
         }
 
-        // The padding is `contentPadding` rather than a modifier, and the cap
-        // adds it back: `heightIn(6 rows).padding(large)` bounds the *outer*
-        // box, so the padding comes out of the rows and the card draws five of
-        // the six it was sized for. Measured on the AVD, where it did exactly
-        // that.
         val edge = MaterialTheme.spacing.large
 
-        if (finishChases.isNotEmpty()) {
-            FinishChaseRows(
-                finishChases,
-                Modifier.padding(start = edge, end = edge, top = edge)
-            )
-        }
-
-        // 24.3.18d. **The moment, above the board rather than inside it.** The
-        // owner asked for passing your own best to *"really stand out"*, and
-        // the difficulty is that it has to be an *event*: the board recomputes
-        // four times a second, so "am I above that row" is true 240 times a
-        // minute. `RacePassTracker` latches it, the service holds it for six
-        // seconds, and it arrives here already decided — this composable makes
-        // no comparison of its own.
-        //
-        // **Outside the `LazyColumn`, and that is not a layout preference.**
-        // It was the first `item` in the list to begin with, and the list
-        // scrolls itself to the rider's own row on every rank change — so the
-        // banner fired correctly and was immediately scrolled off the top,
-        // which is exactly what happened on the AVD: the pass was in the data
-        // and never once on the screen. It also shifted every row index by
-        // one, quietly breaking the scroll arithmetic beneath it.
         passedOwnRide?.let { row ->
             PassedYourBest(
                 row = row,
@@ -1137,58 +1092,32 @@ private fun LiveLeaderboardCard(
             )
         }
 
-        // The banner is paid for out of the board, not out of the buttons
-        // below it. 24.3.18c measured this card's ceiling on the AVD — six rows
-        // fit and a seventh collides with *View in Overlay Mode* — and a banner
-        // stacked on top of six rows is that seventh row by another name. Seen
-        // doing exactly that: the moment fired and pushed *End ride* off the
-        // bottom of the screen.
-        //
-        // The tablet has room for one more 64 dp row below the old card. A
-        // celebration takes its own height from that budget, leaving the
-        // buttons in their measured position.
-        val eventCount = (if (passedOwnRide != null) 1 else 0) +
-            (if (passedMilestone != null) 1 else 0) +
-            finishChases.size + finishChases.count { it.target.classBestKj != null }
         Box(modifier = Modifier.fillMaxWidth()) {
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(edge),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(
-                        max = LEADERBOARD_FIELD_HEIGHT -
-                            LEADERBOARD_EVENT_HEIGHT * eventCount + edge * 2
-                    )
+                modifier = Modifier.fillMaxWidth()
             ) {
-            // No header at all (24.3.17c). It said `4TH OF 6`, and a position
-            // over a field that is mostly the rider's own past rides is a
-            // category error rather than a small overstatement. Nothing has
-            // replaced it: the rows are names and numbers, best first, and
-            // that is the whole card.
-            items(
-                visibleField,
-                // A milestone is one continuing lane: keeping its key as the
-                // rung advances lets its number animate rather than blinking
-                // out and being replaced in the next frame.
-                key = {
-                    if (it.kind == com.pelonot.domain.social.GhostKind.Milestone) {
-                        "milestone-${if (it.milestonePassed) "passed" else "next"}"
-                    } else {
-                        it.name
+                items(
+                    visibleField,
+                    key = {
+                        if (it.kind == com.pelonot.domain.social.GhostKind.Milestone) {
+                            "milestone-${if (it.milestonePassed) "passed" else "next"}"
+                        } else {
+                            it.name
+                        }
                     }
+                ) { row ->
+                    LeaderboardRow(
+                        row,
+                        standings.metric,
+                        elapsedSeconds,
+                        modifier = Modifier
+                            .animateItem()
+                            .zIndex(if (row.isYou) 1f else 0f),
+                        celebrating = passedOwnRide != null
+                    )
                 }
-            ) { row ->
-                LeaderboardRow(
-                    row,
-                    standings.metric,
-                    elapsedSeconds,
-                    modifier = Modifier
-                        .animateItem()
-                        .zIndex(if (row.isYou) 1f else 0f),
-                    celebrating = passedOwnRide != null
-                )
-            }
             }
             val fadeColour = MaterialTheme.colorScheme.surfaceContainerLow
             if (listState.canScrollBackward) {
@@ -1208,56 +1137,6 @@ private fun LiveLeaderboardCard(
                         .height(24.dp)
                         .background(Brush.verticalGradient(listOf(Color.Transparent, fadeColour)))
                 )
-            }
-        }
-    }
-}
-
-/** Fixed final totals, visible even when a past trace has already fallen behind. */
-@Composable
-private fun FinishChaseRows(
-    chases: List<com.pelonot.domain.social.FinishChase>,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small)) {
-        chases.forEach { chase ->
-            val duration = chase.durationSec / 60
-            val title = if (chase.target.isYou) "Your best $duration min" else
-                "${chase.target.name}'s best $duration min"
-            Column {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        title,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        Formatters.kilojoules(chase.target.bestKj),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1
-                    )
-                }
-                Text(
-                    if (chase.passed) "Passed this best" else
-                        "${kotlin.math.ceil(chase.remainingKj).toInt()} kJ away · " +
-                            Formatters.duration(chase.remainingSec) + " left",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1
-                )
-                chase.target.classBestKj?.let { classBest ->
-                    Text(
-                        "This class ${Formatters.kilojoules(classBest)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
             }
         }
     }
@@ -1345,8 +1224,6 @@ private fun MilestoneReached(
  * size and targets use the same space when they move past them.
  */
 private val LEADERBOARD_ROW_HEIGHT = 64.dp
-private val LEADERBOARD_FIELD_HEIGHT = 328.dp
-private val LEADERBOARD_EVENT_HEIGHT = 44.dp
 
 /** The face on a person's row — the smallest that may carry a level ring. */
 private val LEADERBOARD_FACE = 56.dp
@@ -1475,7 +1352,9 @@ private fun LeaderboardRow(
                     listOfNotNull("LAST RIDE", identity?.ftpWatts?.let { "FTP $it W" })
                         .joinToString(" · ")
                 } else {
-                    identity?.ftpWatts?.let { "FTP $it W" }
+                    listOfNotNull(row.subtitle, identity?.ftpWatts?.let { "FTP $it W" })
+                        .takeIf { it.isNotEmpty() }
+                        ?.joinToString(" · ")
                 },
                 if (row.finished) "FINISHED" else null
             )
@@ -2054,19 +1933,26 @@ private fun UpNextColumn(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium)
     ) {
-        // Exactly one of these two draws (24.3.11): the board is the race, and
-        // the single gap is the same race with a `LIMIT 1` on it, kept behind
-        // a flag. The service never populates both.
-        RivalGap(state.snapshot.rival, Modifier.fillMaxWidth())
-        LiveLeaderboardCard(
-            standings = state.snapshot.standings,
-            elapsedSeconds = state.snapshot.elapsedSeconds,
-            modifier = Modifier.fillMaxWidth(),
-            finishChases = state.snapshot.finishChases,
-            passedOwnRide = state.snapshot.passedOwnRide
-        )
-
-        Spacer(Modifier.weight(1f))
+        // The leaderboard area takes whatever vertical space remains after the
+        // controls below are measured, so the ride controls can never be pushed
+        // off the bottom regardless of how many rows or banners are on the board.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium)
+        ) {
+            // Exactly one of these two draws (24.3.11): the board is the race, and
+            // the single gap is the same race with a `LIMIT 1` on it, kept behind
+            // a flag. The service never populates both.
+            RivalGap(state.snapshot.rival, Modifier.fillMaxWidth())
+            LiveLeaderboardCard(
+                standings = state.snapshot.standings,
+                elapsedSeconds = state.snapshot.elapsedSeconds,
+                modifier = Modifier.fillMaxWidth(),
+                passedOwnRide = state.snapshot.passedOwnRide
+            )
+        }
 
         // 11.1a.2. Above pause and end because it is by far the most frequent
         // of the three during a class — the rider is going back to their film,
@@ -2077,7 +1963,7 @@ private fun UpNextColumn(
                 onClick = onBackToHud,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 64.dp),
+                    .heightIn(min = 52.dp),
                 shape = MaterialTheme.expressiveShapes.pill
             ) {
                 Icon(imageVector = Icons.Default.PictureInPictureAlt, contentDescription = null)
@@ -2089,48 +1975,47 @@ private fun UpNextColumn(
             }
         }
 
-        Button(
-            onClick = if (state.isPaused) onResume else onPause,
-            modifier = Modifier
-                .fillMaxWidth()
-                // Pressed with sweaty hands, while moving.
-                .heightIn(min = 72.dp),
-            shape = MaterialTheme.expressiveShapes.pill,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-            )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small)
         ) {
-            Icon(
-                imageVector = if (state.isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                contentDescription = null
-            )
-            Spacer(Modifier.width(MaterialTheme.spacing.small))
-            Text(
-                text = stringResource(
-                    if (state.isPaused) R.string.cd_resume_ride else R.string.cd_pause_ride
-                ),
-                style = MaterialTheme.typography.titleMedium
-            )
-        }
+            Button(
+                onClick = if (state.isPaused) onResume else onPause,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 52.dp),
+                shape = MaterialTheme.expressiveShapes.pill,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            ) {
+                Icon(
+                    imageVector = if (state.isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                    contentDescription = stringResource(
+                        if (state.isPaused) R.string.cd_resume_ride else R.string.cd_pause_ride
+                    ),
+                    modifier = Modifier.size(28.dp)
+                )
+            }
 
-        Button(
-            onClick = onEnd,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 72.dp),
-            shape = MaterialTheme.expressiveShapes.pill,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer
-            )
-        ) {
-            Icon(imageVector = Icons.Default.Stop, contentDescription = null)
-            Spacer(Modifier.width(MaterialTheme.spacing.small))
-            Text(
-                text = stringResource(R.string.cd_end_ride),
-                style = MaterialTheme.typography.titleMedium
-            )
+            Button(
+                onClick = onEnd,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 52.dp),
+                shape = MaterialTheme.expressiveShapes.pill,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Stop,
+                    contentDescription = stringResource(R.string.cd_end_ride),
+                    modifier = Modifier.size(28.dp)
+                )
+            }
         }
     }
 }

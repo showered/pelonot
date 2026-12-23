@@ -8,7 +8,9 @@ import com.pelonot.domain.identity.Avatar
 import com.pelonot.domain.model.NewProfile
 import com.pelonot.data.local.entity.UserEntity
 import com.pelonot.data.local.entity.WorkoutEntity
+import com.pelonot.data.repository.AccountRepository
 import com.pelonot.data.repository.AppSettings
+import com.pelonot.domain.cloud.AccountState
 import com.pelonot.data.repository.ClassPlan
 import com.pelonot.data.repository.AlertRepository
 import com.pelonot.data.repository.ClassRepository
@@ -215,7 +217,9 @@ data class AppUiState(
      * reason [recoverableWorkout] is: a ride in progress is `is_complete = 0`
      * exactly like a crashed one, and only the service can tell the two apart.
      */
-    val updateOffer: UpdateManifest? = null
+    val updateOffer: UpdateManifest? = null,
+    /** Whether this tablet currently holds an active cloud session. */
+    val accountState: AccountState = AccountState.Unknown
 ) {
     val selectedProfile: UserEntity?
         get() = profiles.firstOrNull { it.localUserId == settings.lastProfileId }
@@ -254,7 +258,8 @@ class AppViewModel(
     private val alertRepository: AlertRepository,
     private val syncRepository: SupabaseSyncRepository,
     private val updateRepository: UpdateRepository,
-    private val updateInstallCoordinator: UpdateInstallCoordinator
+    private val updateInstallCoordinator: UpdateInstallCoordinator,
+    accountRepository: AccountRepository
 ) : ViewModel() {
 
     /**
@@ -337,11 +342,21 @@ class AppViewModel(
      * 8.3b excludes the live ride from the first — and the UI treats them very
      * differently, so they travel together and are read apart.
      */
+    private data class RuntimeStatus(
+        val recoverable: InterruptedRide?,
+        val active: ActiveRide?,
+        val updateOffer: UpdateManifest?,
+        val accountState: AccountState
+    )
+
     private val rideStatus = combine(
         _recoverableWorkout,
         RideInProgress.active,
-        _updateOffer
-    ) { recoverable, active, updateOffer -> Triple(recoverable, active, updateOffer) }
+        _updateOffer,
+        accountRepository.accountState
+    ) { recoverable, active, updateOffer, accountState ->
+        RuntimeStatus(recoverable, active, updateOffer, accountState)
+    }
 
     /** The selected rider's FTP over time (7.10.2, and 16.3.1's screen). */
     private val ftpTrend = settingsRepository.selectedProfileId
@@ -721,7 +736,7 @@ class AppViewModel(
         library,
         combine(dashboard, recommendation) { dash, rec -> dash to rec },
         rideStatus
-    ) { settings, profiles, (classes, records), (dashboard, recommendation), (recoverable, active, updateOffer) ->
+    ) { settings, profiles, (classes, records), (dashboard, recommendation), runtime ->
         AppUiState(
             settings = settings,
             profiles = profiles,
@@ -744,12 +759,13 @@ class AppViewModel(
             suggestionProfile = recommendation.suggestionProfile,
             startingPoints = recommendation.startingPoints,
             isLoading = false,
-            recoverableWorkout = recoverable,
-            activeRide = active,
+            recoverableWorkout = runtime.recoverable,
+            activeRide = runtime.active,
             // 30.4.4: nothing may be asked mid-ride, so the offer is withheld
             // rather than merely left unshown — a screen reaching into the
             // state directly must see the same "no" a dialog would.
-            updateOffer = if (active == null) updateOffer else null
+            updateOffer = if (runtime.active == null) runtime.updateOffer else null,
+            accountState = runtime.accountState
         )
     }.stateIn(
         scope = viewModelScope,
@@ -1039,7 +1055,8 @@ class AppViewModel(
                 alertRepository = ServiceLocator.alertRepository,
                 syncRepository = ServiceLocator.syncRepository,
                 updateRepository = ServiceLocator.updateRepository,
-                updateInstallCoordinator = ServiceLocator.updateInstallCoordinator
+                updateInstallCoordinator = ServiceLocator.updateInstallCoordinator,
+                accountRepository = ServiceLocator.accountRepository
             )
         }
     }
