@@ -1,13 +1,24 @@
 # Where Pelonot is
 
-**Latest verification: 28 September 2026.** The companion web app now has an
+**Latest verification: 23 December 2026.** Version **1.0.7** is published with
+a signed release APK and an update manifest (`versionCode=8`). Ride controls now
+sit side by side using compact Pause and Stop icons underneath a weighted
+leaderboard so they are never obscured; friends' duration bests join the
+scrolling live leaderboard as paced "as it stands" rows with a concise `20M BEST`
+caption; the homescreen shows an unobtrusive, per-profile dismissible notice
+("Don't show me again") whenever a profile is not syncing online; and the HRM
+battery indicator uses heart and charge-level battery icons with percentage
+across the ride header, Settings, and overlay. All 1,027 JVM tests pass and all
+changes were verified on the `Pelonot_Tablet` AVD (1920 × 1080 @ 240 dpi).
+
+Previously (28 September 2026): The companion web app gained an
 Insights view for detailed training history, with charts, ride-day calendar,
 zones, cadence, ride mix, records and data coverage. It was checked at desktop
 and phone browser widths, with focused data tests; the Android debug build and
 JVM suite remain green. The tracked site files match the Cloudflare host.
-Version **1.0.6** is published with
+Version **1.0.6** was published with
 a signed APK and an update manifest. The debug build, lint, 1,018 JVM tests and
-143 tablet-AVD instrumented tests pass. The signed APK's certificate matches
+143 tablet-AVD instrumented tests passed. The signed APK's certificate matches
 1.0.5; Android installed it over that version, and the updated dashboard and
 class library rendered. Physical bike and signed-in two-bike checks remain.
 The dashboard's shared activity
