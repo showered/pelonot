@@ -1,7 +1,7 @@
 {
-  "version_code": 7,
-  "version_name": "1.0.6",
-  "notes": "Class leaderboards now show each rider\u2019s best, with class and duration finish targets during a ride. Shared activity loads more reliably and supports kudos. Pairing, heart-rate setup restore, update safety, Settings, and the overlay\u2019s strap battery display are improved.",
-  "url": "https://github.com/showered/pelonot/releases/download/v1.0.6/pelonot-1.0.6.apk",
-  "sha256": "60b7814c35b4859105b9f6956d8cbb5a329c7113e83a0a142c64ba81f24035a8"
+  "version_code": 8,
+  "version_name": "1.0.7",
+  "notes": "Compact side-by-side pause and stop controls during rides, friends' duration bests integrated into the live leaderboard with as-it-stands scores, a dismissible homescreen notice when rides aren't syncing online, and a cleaner icon-based HRM battery indicator.",
+  "url": "https://github.com/showered/pelonot/releases/download/v1.0.7/pelonot-1.0.7.apk",
+  "sha256": "ca2b144222115807803c58b81012696cc79834f9c20c4b8ba50d062453b7a4be"
 }
